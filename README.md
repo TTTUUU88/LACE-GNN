@@ -131,16 +131,16 @@ python train_multibranch_nc.py --dataset <nc_dataset> \
 
 Use `--n_epochs` to set the training length. On large graphs, lower `--batch_size` and raise `--grad_accum_steps` if GPU memory is limited.
 
-**3. Evaluation.** `eval_task.py` evaluates a saved checkpoint on the test split. Pass the same `--num_layers` used in training; the hidden size is read from the checkpoint.
+**3. Evaluation.** `eval_task.py` evaluates a saved checkpoint on the validation and test splits. The architecture (depth, hidden size, decoder) is read from the checkpoint, and the weights are loaded strictly.
 
 ```bash
-python eval_task.py --task lp --data_root data/<lp_dataset> --num_layers <L> \
-  --checkpoint <checkpoint.pt> --full_lp_inference --output_json <metrics.json>
-python eval_task.py --task nc --data_root data/<nc_dataset> --num_layers <L> \
-  --checkpoint <checkpoint.pt> --output_json <metrics.json>
+python eval_task.py --task lp --data_root data/<lp_dataset> --checkpoint <checkpoint.pt> \
+  --full_lp_inference --output_json <metrics.json>
+python eval_task.py --task nc --data_root data/<nc_dataset> --checkpoint <checkpoint.pt> \
+  --output_json <metrics.json>
 ```
 
-Link prediction reports MRR, Hits@10, and Hits@1 against the negative candidates provided by MM-GRAPH; node classification reports Accuracy and Macro-F1. Use `--eval_max_edges` / `--eval_max_nodes` to subsample the test set and `--full_nc_eval` to evaluate every test node.
+Link prediction reports MRR, Hits@10, and Hits@1 against the negative candidates provided by MM-GRAPH; node classification reports Accuracy and Macro-F1. All query edges and nodes are evaluated by default; `--eval_max_edges` / `--eval_max_nodes` subsample them on very large graphs. `--full_lp_inference` computes LP embeddings with full neighborhoods; without it, and for NC, neighbors are sampled with `--num_neighbors` per layer.
 
 ## 🔍 Support-Transition Diagnostic
 
@@ -160,7 +160,7 @@ python diagnostics/build_trajectory_groups.py --input_dir diagnostic_outputs \
   --output_dir trajectory_groups --datasets <name> [<name> ...]
 
 # 3. Evaluate a trained checkpoint on each group
-python layer_group_eval.py --task <task> --data_root data/<dataset> --num_layers <L> \
+python layer_group_eval.py --task <task> --data_root data/<dataset> \
   --checkpoint <checkpoint.pt> --groups_pt trajectory_groups/<name>_trajectory_groups.pt --output_json <groups.json>
 ```
 
@@ -179,7 +179,7 @@ On large datasets, `--max_nodes` (NC), `--max_edges` and `--max_negs` (LP) subsa
 | `diagnostics/` | Model-agnostic support-transition diagnostic and group construction |
 | `data_lp.py`, `arguments_lp.py` | Data loading and shared arguments |
 
-Some identifiers in the code still use the working name `mmgnn` (for example `TeacherMMGNNMultiBranchLP`); they refer to LACE-GNN.
+Some class names still use the working name MMGNN (for example `TeacherMMGNNMultiBranchLP`); they refer to LACE-GNN.
 
 ## 📝 Citation
 

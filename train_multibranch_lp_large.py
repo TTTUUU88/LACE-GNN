@@ -19,7 +19,7 @@ from train_multibranch_lp import compute_mrr, to_bidirected_with_reverse_mapping
 
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Train MMGNN LP on large graphs with sampled epochs/eval.")
+    parser = argparse.ArgumentParser(description="Train LACE-GNN LP on large graphs with sampled epochs/eval.")
     default_project_root = os.path.dirname(os.path.abspath(__file__))
 
     parser.add_argument("--project_root", type=str, default=default_project_root)
@@ -45,7 +45,7 @@ def get_args():
     parser.add_argument("--log_steps", type=int, default=1)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--save_path", type=str, default="checkpoints/mmgnn_book_lp_large_best.pt")
+    parser.add_argument("--save_path", type=str, default="checkpoints/lace_lp_large.pt")
     parser.add_argument("--grad_accum_steps", type=int, default=1)
 
     parser.add_argument("--train_edges_per_epoch", type=int, default=200000)

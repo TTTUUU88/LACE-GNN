@@ -30,7 +30,7 @@ def parse_float_list(value):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Optuna tuning for MMGNN large-graph link prediction."
+        description="Optuna tuning for LACE-GNN large-graph link prediction."
     )
     default_project_root = os.path.dirname(os.path.abspath(__file__))
     parser.add_argument("--project_root", type=str, default=default_project_root)
@@ -41,10 +41,10 @@ def parse_args():
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--seed", type=int, default=42)
 
-    parser.add_argument("--study_name", type=str, default="mmgnn_book_lp_large")
+    parser.add_argument("--study_name", type=str, default="lace_lp_search")
     parser.add_argument("--storage", type=str, default=None, help="Optional Optuna storage URL, e.g. sqlite:///study.db")
     parser.add_argument("--n_trials", type=int, default=20)
-    parser.add_argument("--output_dir", type=str, default="checkpoints/optuna_mmgnn_book_lp")
+    parser.add_argument("--output_dir", type=str, default="checkpoints/optuna_lp")
 
     parser.add_argument("--trial_epochs", type=int, default=30)
     parser.add_argument("--train_edges_per_epoch", type=int, default=200000)
@@ -80,7 +80,7 @@ def broadcast_object(obj, src=0):
 
 
 def make_trial_args(base_args, params, trial_idx):
-    save_path = os.path.join(base_args.output_dir, f"trial_{trial_idx:03d}", "mmgnn_lp.pt")
+    save_path = os.path.join(base_args.output_dir, f"trial_{trial_idx:03d}", "lace_lp.pt")
     return SimpleNamespace(
         project_root=base_args.project_root,
         dataset=base_args.dataset,

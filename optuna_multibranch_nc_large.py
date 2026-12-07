@@ -17,7 +17,7 @@ def parse_float_list(value):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Optuna tuning wrapper for MMGNN large-graph node classification."
+        description="Optuna tuning wrapper for LACE-GNN large-graph node classification."
     )
     default_project_root = os.path.dirname(os.path.abspath(__file__))
     parser.add_argument("--project_root", type=str, default=default_project_root)
@@ -28,10 +28,10 @@ def parse_args():
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--seed", type=int, default=42)
 
-    parser.add_argument("--study_name", type=str, default="mmgnn_book_nc_large")
+    parser.add_argument("--study_name", type=str, default="lace_nc_search")
     parser.add_argument("--storage", type=str, default=None, help="Optional Optuna storage URL, e.g. sqlite:///study.db")
     parser.add_argument("--n_trials", type=int, default=30)
-    parser.add_argument("--output_dir", type=str, default="checkpoints/optuna_mmgnn_book_nc")
+    parser.add_argument("--output_dir", type=str, default="checkpoints/optuna_nc")
     parser.add_argument("--master_port", type=int, default=29511)
     parser.add_argument("--nproc_per_node", type=int, default=4)
 
@@ -59,6 +59,9 @@ def parse_args():
     args = parser.parse_args()
     if args.data_root is None:
         args.data_root = os.path.join(args.project_root, "data", args.dataset)
+    # Trials run with cwd=project_root, so keep every path absolute.
+    args.output_dir = os.path.abspath(args.output_dir)
+    args.data_root = os.path.abspath(args.data_root)
     return args
 
 
@@ -77,7 +80,7 @@ def read_trial_value(save_path):
 def run_trial(args, params, trial_number):
     trial_dir = os.path.join(args.output_dir, f"trial_{trial_number:03d}")
     os.makedirs(trial_dir, exist_ok=True)
-    save_path = os.path.join(trial_dir, "mmgnn_nc.pt")
+    save_path = os.path.join(trial_dir, "lace_nc.pt")
     trial_log = os.path.join(trial_dir, "train.log")
 
     cmd = [

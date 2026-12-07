@@ -11,7 +11,7 @@ import torch.distributed as dist
 import eval_task as task_eval
 
 
-MODEL_TYPE = "mmgnn"
+MODEL_TYPE = "lace-gnn"
 GROUP_NAMES = ("stable_0", "one_transition_1", "multi_transition_2plus")
 
 
@@ -43,7 +43,7 @@ def restore_vector(pieces, key, total):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Trajectory-group final task evaluation for MMGNN.")
+    parser = argparse.ArgumentParser(description="Trajectory-group final task evaluation for LACE-GNN.")
     parser.add_argument("--task", choices=["lp", "nc"], required=True)
     parser.add_argument("--data_root", required=True)
     parser.add_argument("--checkpoint", required=True)
@@ -53,16 +53,16 @@ def parse_args():
     parser.add_argument("--modality", default="concat", choices=["text", "visual", "concat"])
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--hidden_dim", type=int, default=None)
-    parser.add_argument("--num_layers", type=int, default=4)
+    parser.add_argument("--hidden_dim", type=int, default=None, help="Read from the checkpoint when omitted.")
+    parser.add_argument("--num_layers", type=int, default=None, help="Read from the checkpoint when omitted.")
     parser.add_argument("--num_neighbors", type=int, default=15)
     parser.add_argument("--eval_num_neighbors", type=int, default=None)
     parser.add_argument("--eval_batch_size", type=int, default=4096)
     parser.add_argument("--eval_edge_batch_size", type=int, default=128)
     parser.add_argument("--dropout", type=float, default=0.0)
-    parser.add_argument("--decoder", choices=["dot", "mlp"], default="mlp")
-    parser.add_argument("--gate_hidden", type=int, default=128)
-    parser.add_argument("--fs_hidden", type=int, default=256)
+    parser.add_argument("--decoder", choices=["dot", "mlp"], default=None, help="Read from the checkpoint when omitted.")
+    parser.add_argument("--gate_hidden", type=int, default=None, help="Read from the checkpoint when omitted.")
+    parser.add_argument("--fs_hidden", type=int, default=None, help="Read from the checkpoint when omitted.")
     parser.add_argument("--output_json", default="")
     return parser.parse_args()
 
@@ -99,24 +99,6 @@ def lp_query_metrics(model, graph, src, dst, neg, device, args, modalities):
         hit10.append((rank <= 10).float().cpu())
         hit1.append((rank <= 1).float().cpu())
     return torch.cat(rr), torch.cat(hit10), torch.cat(hit1)
-
-
-def binary_auc(scores, labels):
-    labels = labels.bool()
-    positives, negatives = int(labels.sum()), int((~labels).sum())
-    if positives == 0 or negatives == 0:
-        return None
-    order = torch.argsort(scores)
-    sorted_scores, sorted_labels = scores[order], labels[order]
-    ranks = torch.empty(scores.numel(), dtype=torch.float64)
-    start = 0
-    while start < scores.numel():
-        end = start + 1
-        while end < scores.numel() and sorted_scores[end] == sorted_scores[start]:
-            end += 1
-        ranks[start:end] = (start + 1 + end) / 2.0
-        start = end
-    return float(((ranks[sorted_labels].sum() - positives * (positives + 1) / 2.0) / (positives * negatives)).item())
 
 
 def macro_f1(pred, labels, num_classes):

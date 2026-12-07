@@ -9,7 +9,6 @@ import dgl
 import numpy as np
 import torch
 import torch.distributed as dist
-import torch.nn as nn
 import torch.nn.functional as F
 from dgl.dataloading import DataLoader, NeighborSampler
 from torch.nn.parallel import DistributedDataParallel
@@ -20,7 +19,7 @@ from train_multibranch_nc import NodeClassifier, compute_metrics, evaluate, get_
 
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Train MMGNN NC on large graphs with sampled epochs/eval.")
+    parser = argparse.ArgumentParser(description="Train LACE-GNN NC on large graphs with sampled epochs/eval.")
     default_project_root = os.path.dirname(os.path.abspath(__file__))
 
     parser.add_argument("--project_root", type=str, default=default_project_root)
@@ -46,7 +45,7 @@ def get_args():
     parser.add_argument("--patience", type=int, default=100)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--save_path", type=str, default="checkpoints/mmgnn_nc_large_best.pt")
+    parser.add_argument("--save_path", type=str, default="checkpoints/lace_nc_large.pt")
     parser.add_argument("--grad_accum_steps", type=int, default=1)
 
     parser.add_argument("--train_nodes_per_epoch", type=int, default=200000)

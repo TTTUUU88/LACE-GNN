@@ -13,11 +13,11 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
-from dgl.dataloading import DataLoader, MultiLayerFullNeighborSampler, NeighborSampler
+from dgl.dataloading import DataLoader, NeighborSampler
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="MMGNN checkpoint evaluator for node classification and link prediction.")
+    parser = argparse.ArgumentParser(description="LACE-GNN checkpoint evaluator for node classification and link prediction.")
     parser.add_argument("--task", choices=["lp", "nc"], required=True)
     parser.add_argument("--project_root", type=str, default=None, help="Project root that contains the model code.")
     parser.add_argument("--data_root", type=str, required=True)
@@ -28,20 +28,20 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output_json", type=str, default=None)
 
-    parser.add_argument("--hidden_dim", type=int, default=None)
-    parser.add_argument("--num_layers", type=int, default=4)
+    parser.add_argument("--hidden_dim", type=int, default=None, help="Read from the checkpoint when omitted.")
+    parser.add_argument("--num_layers", type=int, default=None, help="Read from the checkpoint when omitted.")
     parser.add_argument("--num_neighbors", type=int, default=15)
     parser.add_argument("--eval_num_neighbors", type=int, default=None)
     parser.add_argument("--eval_batch_size", type=int, default=4096)
     parser.add_argument("--eval_edge_batch_size", type=int, default=128)
-    parser.add_argument("--eval_max_edges", type=int, default=50000)
-    parser.add_argument("--eval_max_nodes", type=int, default=50000)
+    parser.add_argument("--eval_max_edges", type=int, default=0, help="Subsample LP query edges; <=0 uses all.")
+    parser.add_argument("--eval_max_nodes", type=int, default=0, help="Subsample NC nodes; <=0 uses all.")
     parser.add_argument("--dropout", type=float, default=0.0)
-    parser.add_argument("--decoder", type=str, default="mlp", choices=["dot", "mlp"])
-    parser.add_argument("--gate_hidden", type=int, default=128)
-    parser.add_argument("--fs_hidden", type=int, default=256)
+    parser.add_argument("--decoder", type=str, default=None, choices=["dot", "mlp"], help="Read from the checkpoint when omitted.")
+    parser.add_argument("--gate_hidden", type=int, default=None, help="Read from the checkpoint when omitted.")
+    parser.add_argument("--fs_hidden", type=int, default=None, help="Read from the checkpoint when omitted.")
     parser.add_argument("--full_lp_inference", action="store_true", help="Use whole-graph inference for LP.")
-    parser.add_argument("--full_nc_eval", action="store_true", help="Evaluate all val/test nodes for NC.")
+    parser.add_argument("--full_nc_eval", action="store_true", help="Evaluate all val/test nodes for NC (ignores --eval_max_nodes).")
     return parser.parse_args()
 
 
@@ -156,15 +156,29 @@ def load_checkpoint(path):
     return normalized, meta
 
 
-def infer_hidden_dim_from_state(state, fallback):
-    for key, value in state.items():
-        if key.endswith("predictor.net.0.weight") or key.endswith("predictor.0.weight"):
-            return int(value.shape[1])
-        if key.endswith("classifier.weight"):
-            return int(value.shape[1])
-    if fallback is None:
-        return 768
-    return fallback
+def infer_architecture(state, args):
+    """Fill architecture arguments that were not given on the command line from the checkpoint."""
+    prefix = "encoder." if any(key.startswith("encoder.") for key in state) else ""
+    layer_ids = {
+        int(key[len(prefix) + len("layers."):].split(".", 1)[0])
+        for key in state
+        if key.startswith(prefix + "layers.")
+    }
+    if not layer_ids:
+        raise ValueError(f"No encoder layers found in checkpoint {args.checkpoint}.")
+    first = f"{prefix}layers.0."
+    modality = split_modalities(args.modality)[0]
+    inferred = {
+        "num_layers": max(layer_ids) + 1,
+        "hidden_dim": int(state[f"{first}mp.{modality}.weight"].shape[0]),
+        "gate_hidden": int(state[f"{first}gate.{modality}.0.weight"].shape[0]),
+        "fs_hidden": int(state[f"{first}ft_fused.net.0.weight"].shape[0]),
+        "decoder": "mlp" if f"{prefix}predictor.0.weight" in state else "dot",
+    }
+    for name, value in inferred.items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
+    return args
 
 
 def sample_tensor(values, max_items, generator):
@@ -205,10 +219,10 @@ def load_nc_data(args):
 
 
 def build_lp_model(args, input_dims, state):
-    hidden_dim = infer_hidden_dim_from_state(state, args.hidden_dim)
+    infer_architecture(state, args)
     model_mod = importlib.import_module("model_multibranch_lp")
     cfg = SimpleNamespace(
-        hidden_dim=hidden_dim,
+        hidden_dim=args.hidden_dim,
         num_layers=args.num_layers,
         dropout=args.dropout,
         decoder=args.decoder,
@@ -241,10 +255,10 @@ class MMGNNNodeClassifier(nn.Module):
 
 
 def build_nc_model(args, input_dims, num_classes, state):
-    hidden_dim = infer_hidden_dim_from_state(state, args.hidden_dim)
+    infer_architecture(state, args)
     model_mod = importlib.import_module("model_multibranch_lp")
     cfg = SimpleNamespace(
-        hidden_dim=hidden_dim,
+        hidden_dim=args.hidden_dim,
         num_layers=args.num_layers,
         dropout=args.dropout,
         decoder=args.decoder,
@@ -256,15 +270,12 @@ def build_nc_model(args, input_dims, num_classes, state):
         cfg=cfg,
         modalities=split_modalities(args.modality),
     )
-    return MMGNNNodeClassifier(encoder, hidden_dim, num_classes)
+    return MMGNNNodeClassifier(encoder, args.hidden_dim, num_classes)
 
 
 def load_state(model, state):
-    missing, unexpected = model.load_state_dict(state, strict=False)
-    if missing:
-        print(f"Warning: missing checkpoint keys: {missing[:8]}{' ...' if len(missing) > 8 else ''}")
-    if unexpected:
-        print(f"Warning: unexpected checkpoint keys: {unexpected[:8]}{' ...' if len(unexpected) > 8 else ''}")
+    # Strict loading: a checkpoint that does not match the model configuration is an error.
+    model.load_state_dict(state, strict=True)
 
 
 @torch.no_grad()
@@ -408,23 +419,6 @@ def eval_lp(args, device, distributed=False, rank=0, world_size=1):
     return results
 
 
-def compute_classification_metrics(logits, labels):
-    pred = logits.argmax(dim=-1)
-    acc = (pred == labels).float().mean().item()
-    num_classes = logits.shape[1]
-    conf = torch.bincount(
-        labels * num_classes + pred,
-        minlength=num_classes * num_classes,
-    ).reshape(num_classes, num_classes).float()
-    tp = conf.diag()
-    fp = conf.sum(dim=0) - tp
-    fn = conf.sum(dim=1) - tp
-    precision = tp / (tp + fp).clamp_min(1.0)
-    recall = tp / (tp + fn).clamp_min(1.0)
-    f1 = 2.0 * precision * recall / (precision + recall).clamp_min(1e-12)
-    return acc, f1.mean().item()
-
-
 @torch.no_grad()
 def evaluate_nc_split(model, graph, labels, split_idx, split_name, device, args, modalities, generator, rank, world_size):
     idx = split_idx[split_name]
@@ -519,13 +513,15 @@ def eval_nc(args, device, distributed=False, rank=0, world_size=1):
 
 def common_result_fields(args, meta):
     return {
-        "model_type": "mmgnn",
+        "model_type": "lace-gnn",
         "task": args.task,
         "data_root": args.data_root,
         "checkpoint": args.checkpoint,
         "feat_name": args.feat_name,
         "modality": args.modality,
         "checkpoint_has_meta": bool(meta),
+        "num_layers": args.num_layers,
+        "hidden_dim": args.hidden_dim,
     }
 
 
