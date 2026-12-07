@@ -95,99 +95,76 @@ data/{lp_dataset}/                 data/{nc_dataset}/
 
 ## ⚡ Training and Evaluation
 
-The commands below reproduce the hyperparameters selected with Optuna on the validation sets. All runs use frozen CLIP features, concatenated text and visual inputs (`--modality concat`), 15 sampled neighbors per layer, an MLP link decoder, and 100 epochs. The two Book datasets use the distributed `*_large.py` scripts on 4 GPUs; the others run on a single GPU.
+All experiments use frozen CLIP features with concatenated text and visual inputs. The learning rate, weight decay, number of layers, hidden size, and dropout are tuned per dataset with Optuna on the validation set. Because the best values depend on the hardware and software environment, we recommend running the search in your own setup.
 
-<details open>
-<summary><b>Link prediction</b></summary>
+Placeholders in angle brackets are to be filled in: `<lp_dataset>` and `<nc_dataset>` are folder names from the table above, and `<num_gpus>` is the number of GPUs.
 
-```bash
-# Book-LP (4 GPUs)
-torchrun --nproc_per_node 4 train_multibranch_lp_large.py --dataset books-lp \
-  --feat_name clip --modality concat --hidden_dim 512 --num_layers 4 --dropout 0.0 --decoder mlp \
-  --batch_size 8 --grad_accum_steps 32 --train_edges_per_epoch 200000 --eval_batch_size 64 \
-  --num_neighbors 15 --neg_ratio 1 --n_epochs 100 --lr 0.00011439974749291271 --weight_decay 0.0 \
-  --eval_interval 5 --eval_max_edges 50000 --full_eval_interval 0 --save_every 5 \
-  --save_path checkpoints/books_lp/lace_lp.pt
-
-# Amazon-Cloth
-python train_multibranch_lp.py --dataset cloth-copurchase \
-  --feat_name clip --modality concat --hidden_dim 256 --num_layers 3 --dropout 0.0 --decoder mlp \
-  --batch_size 1024 --num_neighbors 15 --neg_ratio 1 --n_epochs 100 \
-  --lr 0.00023319244600406738 --weight_decay 1e-5 \
-  --save_path checkpoints/cloth_lp/lace_lp.pt
-
-# Amazon-Sports
-python train_multibranch_lp.py --dataset sports-copurchase \
-  --feat_name clip --modality concat --hidden_dim 768 --num_layers 2 --dropout 0.0 --decoder mlp \
-  --batch_size 1024 --num_neighbors 15 --neg_ratio 1 --n_epochs 100 \
-  --lr 0.0001357295597361869 --weight_decay 1e-5 \
-  --save_path checkpoints/sports_lp/lace_lp.pt
-```
-
-</details>
-
-<details open>
-<summary><b>Node classification</b></summary>
+**1. Hyperparameter search.** Each trial is scored on the validation set (MRR for link prediction, Macro-F1 for node classification), and the best configuration is written to `<search_dir>/best_params.json`.
 
 ```bash
-# Book-NC (4 GPUs)
-torchrun --nproc_per_node 4 train_multibranch_nc_large.py --dataset books-nc \
-  --feat_name clip --modality concat --hidden_dim 512 --num_layers 4 --dropout 0.2 \
-  --batch_size 1024 --grad_accum_steps 1 --train_nodes_per_epoch 200000 \
-  --num_neighbors 15 --n_epochs 100 --lr 0.0005213720017944399 --weight_decay 1e-6 --patience 100 \
-  --eval_interval 1 --eval_max_nodes 50000 --full_eval_interval 0 --save_every 0 \
-  --save_path checkpoints/books_nc/lace_nc.pt
+# Link prediction (drop torchrun to use a single GPU)
+torchrun --nproc_per_node <num_gpus> optuna_multibranch_lp_large.py --dataset <lp_dataset> \
+  --n_trials <n_trials> --output_dir <search_dir>
 
-# Ele-Fashion
-python train_multibranch_nc.py --dataset ele-fashion \
-  --feat_name clip --modality concat --hidden_dim 768 --num_layers 3 --dropout 0.0 \
-  --batch_size 1024 --num_neighbors 15 --n_epochs 100 \
-  --lr 0.0003154723045940006 --weight_decay 1e-6 --patience 100 \
-  --save_path checkpoints/fashion_nc/lace_nc.pt
+# Node classification (launches torchrun internally)
+python optuna_multibranch_nc_large.py --dataset <nc_dataset> --nproc_per_node <num_gpus> \
+  --n_trials <n_trials> --output_dir <search_dir>
 ```
 
-</details>
+The search space is set with `--lr_min`, `--lr_max`, `--weight_decay_choices`, `--num_layers_choices`, `--hidden_dim_choices`, and `--dropout_choices`.
 
-**Evaluation.** `eval_task.py` evaluates a saved checkpoint on the test split. Pass the same `--num_layers` used in training; the hidden size is read from the checkpoint.
+**2. Training.** Pass the selected hyperparameters. The `*_large.py` scripts sample training data per epoch and support multi-GPU training for large graphs; the other scripts train on a single GPU.
 
 ```bash
-python eval_task.py --task lp --data_root data/books-lp --num_layers 4 \
-  --checkpoint checkpoints/books_lp/lace_lp.pt --full_lp_inference --output_json results/books_lp.json
-python eval_task.py --task nc --data_root data/books-nc --num_layers 4 \
-  --checkpoint checkpoints/books_nc/lace_nc.pt --output_json results/books_nc.json
+# Link prediction
+torchrun --nproc_per_node <num_gpus> train_multibranch_lp_large.py --dataset <lp_dataset> \
+  --lr <lr> --weight_decay <wd> --num_layers <L> --hidden_dim <d> --dropout <p> --save_path <checkpoint.pt>
+python train_multibranch_lp.py --dataset <lp_dataset> \
+  --lr <lr> --weight_decay <wd> --num_layers <L> --hidden_dim <d> --dropout <p> --save_path <checkpoint.pt>
+
+# Node classification
+torchrun --nproc_per_node <num_gpus> train_multibranch_nc_large.py --dataset <nc_dataset> \
+  --lr <lr> --weight_decay <wd> --num_layers <L> --hidden_dim <d> --dropout <p> --save_path <checkpoint.pt>
+python train_multibranch_nc.py --dataset <nc_dataset> \
+  --lr <lr> --weight_decay <wd> --num_layers <L> --hidden_dim <d> --dropout <p> --save_path <checkpoint.pt>
 ```
 
-Link prediction reports MRR, Hits@10, and Hits@1 against the negative candidates provided by MM-GRAPH; node classification reports Accuracy and Macro-F1. By default, evaluation uses up to 50,000 test edges or nodes (`--eval_max_edges`, `--eval_max_nodes`); `--full_nc_eval` evaluates every test node.
+Use `--n_epochs` to set the training length. On large graphs, lower `--batch_size` and raise `--grad_accum_steps` if GPU memory is limited.
 
-**Hyperparameter search.** `optuna_multibranch_lp_large.py` and `optuna_multibranch_nc_large.py` run the Optuna search on the validation sets.
+**3. Evaluation.** `eval_task.py` evaluates a saved checkpoint on the test split. Pass the same `--num_layers` used in training; the hidden size is read from the checkpoint.
+
+```bash
+python eval_task.py --task lp --data_root data/<lp_dataset> --num_layers <L> \
+  --checkpoint <checkpoint.pt> --full_lp_inference --output_json <metrics.json>
+python eval_task.py --task nc --data_root data/<nc_dataset> --num_layers <L> \
+  --checkpoint <checkpoint.pt> --output_json <metrics.json>
+```
+
+Link prediction reports MRR, Hits@10, and Hits@1 against the negative candidates provided by MM-GRAPH; node classification reports Accuracy and Macro-F1. Use `--eval_max_edges` / `--eval_max_nodes` to subsample the test set and `--full_nc_eval` to evaluate every test node.
 
 ## 🔍 Support-Transition Diagnostic
 
-The diagnostic is model-agnostic: it propagates the frozen text and visual features with a fixed mean operator $P=\tilde{D}^{-1}(A+A^{\top}+I)$ (training edges only for LP), computes a per-sample positive-negative margin for each modality at depths $k=0,\dots,4$, and assigns each sample one of four support states per depth. Counting state changes gives the Stable / One-transition / Multi-transition groups used in the paper's group-wise results.
+The diagnostic is model-agnostic: it propagates the frozen text and visual features with a fixed mean operator $P=\tilde{D}^{-1}(A+A^{\top}+I)$ (training edges only for LP), computes a per-sample positive-negative margin for each modality at depths $k=0,\dots,K$, and assigns each sample one of four support states per depth. Counting state changes gives the Stable / One-transition / Multi-transition groups used in the paper's group-wise results.
+
+Here `<name>` is any label for a diagnostic run, `<K>` is the maximum propagation depth, and `<task>` is `lp` or `nc`.
 
 ```bash
 # 1. Per-sample margins and support states at each depth
-python diagnostics/support_diagnostic.py --task nc --data_root data/books-nc --feat_name clip \
-  --eval_split test --max_k 4 --max_nodes 50000 \
-  --output diagnostic_outputs/books_nc_agreement.json --groups_output diagnostic_outputs/books_nc_agreement.pt
-python diagnostics/support_diagnostic.py --task lp --data_root data/books-lp --feat_name clip \
-  --eval_split test --max_k 4 --max_edges 50000 --max_negs 0 \
-  --output diagnostic_outputs/books_lp_agreement.json --groups_output diagnostic_outputs/books_lp_agreement.pt
+python diagnostics/support_diagnostic.py --task nc --data_root data/<nc_dataset> --max_k <K> \
+  --output diagnostic_outputs/<name>_agreement.json --groups_output diagnostic_outputs/<name>_agreement.pt
+python diagnostics/support_diagnostic.py --task lp --data_root data/<lp_dataset> --max_k <K> \
+  --output diagnostic_outputs/<name>_agreement.json --groups_output diagnostic_outputs/<name>_agreement.pt
 
 # 2. Stable / One-transition / Multi-transition groups
 python diagnostics/build_trajectory_groups.py --input_dir diagnostic_outputs \
-  --output_dir trajectory_groups --datasets books_nc books_lp
+  --output_dir trajectory_groups --datasets <name> [<name> ...]
 
 # 3. Evaluate a trained checkpoint on each group
-python layer_group_eval.py --task nc --data_root data/books-nc --num_layers 4 \
-  --checkpoint checkpoints/books_nc/lace_nc.pt --groups_pt trajectory_groups/books_nc_trajectory_groups.pt \
-  --output_json results/books_nc_groups.json
-python layer_group_eval.py --task lp --data_root data/books-lp --num_layers 4 \
-  --checkpoint checkpoints/books_lp/lace_lp.pt --groups_pt trajectory_groups/books_lp_trajectory_groups.pt \
-  --output_json results/books_lp_groups.json
+python layer_group_eval.py --task <task> --data_root data/<dataset> --num_layers <L> \
+  --checkpoint <checkpoint.pt> --groups_pt trajectory_groups/<name>_trajectory_groups.pt --output_json <groups.json>
 ```
 
-For the other datasets, drop the sampling limits (`--max_nodes 0` for NC, `--max_edges 0 --max_negs 0` for LP). Groups are computed once from frozen features and never enter training or model selection.
+On large datasets, `--max_nodes` (NC), `--max_edges` and `--max_negs` (LP) subsample the evaluated samples and negatives; `0` uses all of them. Groups are computed once from frozen features and never enter training or model selection.
 
 ## 📂 Code
 
