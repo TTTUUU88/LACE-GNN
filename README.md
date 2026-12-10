@@ -5,15 +5,16 @@
   <img src="assets/logo-light.png" width="520" alt="LACE-GNN">
 </picture>
 
-<h3>When Should Multimodal Graphs Fuse?<br>Layer-Adaptive Cross-modal Embedding for Multimodal Graph Learning</h3>
+<h3>When Should Multimodal Graphs Fuse?<br>Layer-Adaptive Cross-Modal Embedding for Multimodal Graph Learning</h3>
 
 **AAAI 2027**
 
-Jiarui Tu<sup>1</sup> · Jinpeng Chen<sup>1*</sup> · ShaoKun Liu<sup>2</sup> · Qimin Zhou<sup>1</sup> · Zhenye Yang<sup>1</sup> · Ruichen Zhou<sup>1</sup> · Xiongnan Jin<sup>3</sup>
+Jiarui Tu<sup>1,2</sup> · Jinpeng Chen<sup>1,2*</sup> · ShaoKun Liu<sup>3</sup> · Qimin Zhou<sup>1</sup> · Zhenye Yang<sup>1,2</sup> · Ruichen Zhou<sup>1,2</sup> · Xiongnan Jin<sup>4</sup>
 
-<sup>1</sup>School of Computer Science, Beijing University of Posts and Telecommunications<br>
-<sup>2</sup>The Hong Kong University of Science and Technology (Guangzhou)<br>
-<sup>3</sup>National Engineering Laboratory of Big Data System Computing Technology, Shenzhen University<br>
+<sup>1</sup>School of Computer Science (National Pilot Software Engineering School), Beijing University of Posts and Telecommunications<br>
+<sup>2</sup>Key Laboratory of Trustworthy Distributed Computing and Service (BUPT), Ministry of Education<br>
+<sup>3</sup>The Hong Kong University of Science and Technology (Guangzhou)<br>
+<sup>4</sup>School of Artificial Intelligence, Shenzhen University<br>
 <sup>*</sup>Corresponding author
 
 [![AAAI 2027](https://img.shields.io/badge/AAAI-2027-blue)](#-citation)
@@ -185,7 +186,7 @@ Some class names still use the working name MMGNN (for example `TeacherMMGNNMult
 
 ```bibtex
 @inproceedings{tu2027lacegnn,
-  title     = {When Should Multimodal Graphs Fuse? Layer-Adaptive Cross-modal Embedding for Multimodal Graph Learning},
+  title     = {When Should Multimodal Graphs Fuse? Layer-Adaptive Cross-Modal Embedding for Multimodal Graph Learning},
   author    = {Tu, Jiarui and Chen, Jinpeng and Liu, ShaoKun and Zhou, Qimin and Yang, Zhenye and Zhou, Ruichen and Jin, Xiongnan},
   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
   year      = {2027}
